@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Word Hero JIM: Monster Rescue</title>
+    <style>
+        :root {
+            --primary: #4C83FF;
+            --accent: #FFD93D;
+            --danger: #FF6B6B;
+            --dark: #2C3E50;
+            --bg: #f0f4f8;
+        }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: var(--bg); margin: 0; padding: 0; color: var(--dark); }
+        
+        /* Header */
+        header { background: var(--primary); color: white; padding: 15px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        .stats { display: flex; gap: 20px; font-weight: bold; }
+        .coin-display { color: var(--accent); text-shadow: 1px 1px 0 #000; }
+
+        /* Main Container */
+        .container { max-width: 800px; margin: 20px auto; padding: 20px; background: white; border-radius: 15px; box-shadow: 0 10px 25px rgba(0,0,0,0.05); }
+
+        /* Map Selection */
+        .map-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; margin-bottom: 30px; }
+        .map-card { background: #eee; padding: 20px; border-radius: 10px; text-align: center; cursor: pointer; transition: 0.3s; border: 3px solid transparent; }
+        .map-card:hover, .map-card.active { border-color: var(--primary); background: #eef5ff; transform: translateY(-5px); }
+        
+        /* Progress Path */
+        .path-container { display: flex; gap: 10px; overflow-x: auto; padding: 10px 0; margin-bottom: 20px; }
+        .level-node { min-width: 50px; height: 50px; border-radius: 50%; background: #ddd; display: flex; align-items: center; justify-content: center; font-weight: bold; cursor: pointer; position: relative; }
+        .level-node.completed { background: #4CAF50; color: white; }
+        .level-node.current { background: var(--accent); color: var(--dark); border: 3px solid var(--dark); transform: scale(1.1); }
+        .level-node.boss-node { border-radius: 10px; min-width: 60px; background: var(--danger); color: white; }
+
+        /* Battle Area */
+        #battle-area { display: none; text-align: center; }
+        .monster-stage { height: 250px; margin: 20px 0; position: relative; display: flex; justify-content: center; align-items: center; flex-direction: column; }
+        .monster-img { width: 150px; height: 150px; background: #555; border-radius: 20px; transition: 0.5s; display: flex; align-items: center; justify-content: center; color: white; font-size: 50px; }
+        .monster-hp { width: 200px; height: 20px; background: #ddd; border-radius: 10px; margin-top: 10px; overflow: hidden; }
+        .hp-bar { width: 100%; height: 100%; background: var(--danger); transition: 0.3s; }
+        
+        /* Quiz UI */
+        .word-card { font-size: 2.5em; font-weight: bold; margin: 20px 0; color: var(--primary); }
+        .options-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+        .option-btn { padding: 15px; border: 2px solid #eee; background: white; border-radius: 8px; cursor: pointer; font-size: 1.1em; transition: 0.2s; }
+        .option-btn:hover { background: #f9f9f9; border-color: var(--primary); }
+        
+        /* Feedback */
+        .feedback { margin-top: 20px; font-weight: bold; height: 30px; }
+        .correct { color: #4CAF50; }
+        .wrong { color: var(--danger); }
+
+        /* Cute Rescue Modal */
+        .rescue-modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 100; justify-content: center; align-items: center; }
+        .rescue-content { background: white; padding: 30px; border-radius: 20px; text-align: center; max-width: 400px; animation: popIn 0.5s; }
+        @keyframes popIn { from {transform: scale(0.8); opacity: 0;} to {transform: scale(1); opacity: 1;} }
+
+        /* Mistake Zone */
+        .mistake-zone { margin-top: 30px; padding: 15px; background: #fff3f3; border-radius: 10px; border-left: 5px solid var(--danger); display: none; }
+    </style>
+</head>
+<body>
+
+<header>
+    <div>Hero: <strong>JIM</strong> | LV. <span id="user-lvl">1</span></div>
+    <div class="stats">
+        <span>💎 <span id="coins">0</span></span>
+        <span>🔥 連勝: <span id="streak">0</span></span>
+    </div>
+</header>
+
+<div class="container">
+    <h2>🗺️ 選擇冒險板塊</h2>
+    <div class="map-grid">
+        <div class="map-card active" onclick="selectMap(1)">
+            <h3>🟢 初級村莊</h3>
+            <p>GEPT 初級單字</p>
+        </div>
+        <div class="map-card" onclick="selectMap(2)">
+            <h3>🔵 中級迷宮</h3>
+            <p>GEPT 中級前段</p>
+        </div>
+        <div class="map-card" onclick="selectMap(3)">
+            <h3>🔴 高級城堡</h3>
+            <p>GEPT 中級核心</p>
+        </div>
+    </div>
+
+    <div class="path-container" id="level-path">
+        </div>
+
+    <div id="mistake-alert" class="mistake-zone">
+        <h3>⚠️ 錯題本 (Error Zone)</h3>
+        <p>你有 <span id="mistake-count">0</span> 個單字被抓進地牢了！點擊這裡複習。</p>
+    </div>
+
+    <div id="battle-area">
+        <div class="monster-stage">
+            <div id="monster-visual" class="monster-img">👹</div>
+            <div class="monster-hp"><div class="hp-bar" id="hp-bar"></div></div>
+            <p id="monster-name">暗黑史萊姆 (Dark Slime)</p>
+        </div>
+
+        <div id="quiz-container">
+            <div class="word-card" id="current-word">Apple</div>
+            <div class="options-grid" id="options-box">
+                </div>
+            <div class="feedback" id="feedback-text"></div>
+        </div>
+    </div>
+</div>
+
+<div class="rescue-modal" id="victory-modal">
+    <div class="rescue-content">
+        <h2 style="color: var(--primary)">✨ 淨化成功！ ✨</h2>
+        <div style="font-size: 80px;">🐶</div>
+        <h3>你拯救了「線條小狗」！</h3>
+        <p>獲得金幣: <span id="final-coins">10</span></p>
+        <button class="option-btn" style="background: var(--primary); color: white;" onclick="closeModal()">收編進圖鑑</button>
+    </div>
+</div>
+
+<script>
+    // Game State
+    let currentCoins = 0;
+    let dailyCoins = 10;
+    let currentLvl = 1;
+    let mistakes = [];
+    let currentQuestionIndex = 0;
+    let isBossBattle = false;
+
+    // Sample Data (GEPT Elementary)
+    const wordDatabase = [
+        { word: "Adventure", correct: "冒險", options: ["冒險", "早餐", "電腦", "圖書館"] },
+        { word: "Dragon", correct: "龍", options: ["龍", "大象", "老虎", "螞蟻"] },
+        { word: "Treasure", correct: "寶藏", options: ["垃圾", "寶藏", "作業", "天氣"] },
+        { word: "Magic", correct: "魔法", options: ["科學", "歷史", "魔法", "數學"] },
+        { word: "Shield", correct: "盾牌", options: ["劍", "盾牌", "頭盔", "鞋子"] },
+        { word: "Attack", correct: "攻擊", options: ["防守", "睡覺", "攻擊", "逃跑"] },
+        { word: "Brave", correct: "勇敢的", options: ["害羞的", "生氣的", "勇敢的", "飢餓的"] },
+        { word: "Castle", correct: "城堡", options: ["房子", "帳篷", "城堡", "學校"] },
+        { word: "Rescue", correct: "救援", options: ["破壞", "救援", "煮飯", "跳舞"] },
+        { word: "Victory", correct: "勝利", options: ["失敗", "開始", "暫停", "勝利"] }
+    ];
+
+    // Initialize Path
+    function initPath() {
+        const pathContainer = document.getElementById('level-path');
+        pathContainer.innerHTML = '';
+        for (let i = 1; i <= 30; i++) {
+            let div = document.createElement('div');
+            div.className = 'level-node';
+            
+            if (i % 7 === 0 || i === 30) {
+                div.className += ' boss-node';
+                div.innerText = i === 30 ? 'BOSS' : 'MINI';
+            } else {
+                div.innerText = i;
+            }
+
+            if (i < currentLvl) div.classList.add('completed');
+            if (i === currentLvl) {
+                div.classList.add('current');
+                div.onclick = () => startLevel(i);
+            }
+            pathContainer.appendChild(div);
+        }
+    }
+
+    function startLevel(day) {
+        document.getElementById('battle-area').style.display = 'block';
+        document.getElementById('feedback-text').innerText = '';
+        currentQuestionIndex = 0;
+        dailyCoins = 10; // Reset daily potential
+        
+        // Simulate Boss Visuals
+        const monsterVis = document.getElementById('monster-visual');
+        const monsterName = document.getElementById('monster-name');
+        
+        if (day === 30 || day % 7 === 0) {
+            isBossBattle = true;
+            monsterVis.innerText = "🐲"; // Scary Dragon
+            monsterName.innerText = "混沌暗影龍 (Boss)";
+            monsterVis.style.background = "#222";
+        } else {
+            isBossBattle = false;
+            monsterVis.innerText = "👺"; // Small Monster
+            monsterName.innerText = "搗蛋哥布林";
+            monsterVis.style.background = "#555";
+        }
+        
+        loadQuestion();
+        updateUI();
+    }
+
+    function loadQuestion() {
+        const q = wordDatabase[currentQuestionIndex];
+        document.getElementById('current-word').innerText = q.word;
+        
+        const optsDiv = document.getElementById('options-box');
+        optsDiv.innerHTML = '';
+        
+        // Shuffle options simple logic
+        let shuffled = [...q.options].sort(() => Math.random() - 0.5);
+        
+        shuffled.forEach(opt => {
+            let btn = document.createElement('button');
+            btn.className = 'option-btn';
+            btn.innerText = opt;
+            btn.onclick = () => checkAnswer(opt, q.correct);
+            optsDiv.appendChild(btn);
+        });
+        
+        // Update HP Bar
+        let hpPercent = 100 - (currentQuestionIndex * 10);
+        document.getElementById('hp-bar').style.width = hpPercent + "%";
+    }
+
+    function checkAnswer(selected, correct) {
+        const feedback = document.getElementById('feedback-text');
+        if (selected === correct) {
+            feedback.innerText = "Great Job! ⚔️ 攻擊成功！";
+            feedback.className = "feedback correct";
+            
+            setTimeout(() => {
+                currentQuestionIndex++;
+                if (currentQuestionIndex < wordDatabase.length) {
+                    loadQuestion();
+                    feedback.innerText = "";
+                } else {
+                    finishLevel();
+                }
+            }, 800);
+        } else {
+            feedback.innerText = "Miss! 🛡️ 被格擋了！(-1 金幣)";
+            feedback.className = "feedback wrong";
+            dailyCoins = Math.max(0, dailyCoins - 1);
+            updateUI();
+            
+            // Add to mistakes
+            if (!mistakes.includes(wordDatabase[currentQuestionIndex].word)) {
+                mistakes.push(wordDatabase[currentQuestionIndex].word);
+                renderMistakes();
+            }
+        }
+    }
+
+    function finishLevel() {
+        document.getElementById('hp-bar').style.width = "0%";
+        currentCoins += dailyCoins;
+        currentLvl++;
+        
+        // Show Victory Modal
+        const modal = document.getElementById('victory-modal');
+        const finalCoinSpan = document.getElementById('final-coins');
+        
+        if (isBossBattle) {
+            modal.querySelector('h3').innerText = "你拯救了「傳說貓咪勇者」！🐱";
+            modal.querySelector('div').innerText = "😺";
+        } else {
+            modal.querySelector('h3').innerText = "你拯救了「線條小狗」！🐶";
+            modal.querySelector('div').innerText = "🐶";
+        }
+        
+        finalCoinSpan.innerText = dailyCoins;
+        modal.style.display = 'flex';
+        
+        updateUI();
+        initPath();
+    }
+
+    function closeModal() {
+        document.getElementById('victory-modal').style.display = 'none';
+        document.getElementById('battle-area').style.display = 'none';
+    }
+
+    function renderMistakes() {
+        const zone = document.getElementById('mistake-alert');
+        const count = document.getElementById('mistake-count');
+        if (mistakes.length > 0) {
+            zone.style.display = 'block';
+            count.innerText = mistakes.length;
+        }
+    }
+
+    function updateUI() {
+        document.getElementById('coins').innerText = currentCoins;
+        document.getElementById('user-lvl').innerText = currentLvl;
+    }
+
+    // Initialize
+    initPath();
+    updateUI();
+</script>
+
+</body>
+</html>
